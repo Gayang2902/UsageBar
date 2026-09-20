@@ -1,0 +1,38 @@
+import Foundation
+
+struct UsageWindow: Identifiable {
+    let id: String
+    let label: String
+    let percent: Double
+    let resetsAt: Date?
+}
+
+struct ProviderUsage {
+    let plan: String?
+    let windows: [UsageWindow]
+
+    /// The tightest window — what actually limits you next.
+    var peak: Double { windows.map(\.percent).max() ?? 0 }
+}
+
+enum LoadState {
+    case loading
+    case loaded(ProviderUsage)
+    case failed(String)
+
+    var usage: ProviderUsage? {
+        if case .loaded(let usage) = self { return usage }
+        return nil
+    }
+}
+
+enum ProviderKind: String, CaseIterable {
+    case claude, codex
+
+    var title: String {
+        switch self {
+        case .claude: "Claude"
+        case .codex: "Codex"
+        }
+    }
+}
