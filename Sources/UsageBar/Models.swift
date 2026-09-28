@@ -18,9 +18,20 @@ struct ProviderUsage {
 enum LoadState {
     case loading
     case loaded(ProviderUsage)
-    case failed(String)
+    /// `last` is the previous good reading, kept so a transient error doesn't blank the UI.
+    case failed(String, last: ProviderUsage?)
 
+    /// What to display: the current reading, or the last good one after a failure.
     var usage: ProviderUsage? {
+        switch self {
+        case .loaded(let usage): usage
+        case .failed(_, let last): last
+        case .loading: nil
+        }
+    }
+
+    /// Only a reading from the latest fetch — for history and notifications.
+    var fresh: ProviderUsage? {
         if case .loaded(let usage) = self { return usage }
         return nil
     }

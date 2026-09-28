@@ -12,7 +12,7 @@ struct UsageBarApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        Window("AI 사용량", id: "dashboard") {
+        Window("모델 사용량", id: "dashboard") {
             DashboardView(store: store)
         }
         .defaultSize(width: 760, height: 660)

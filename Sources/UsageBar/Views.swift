@@ -126,18 +126,24 @@ private struct ProviderCard: View {
             switch state {
             case .loading:
                 ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 56)
-            case .failed(let message):
+            case .failed(let message, let last):
+                if let last { windowRows(last) }
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             case .loaded(let usage):
-                ForEach(Array(usage.windows.enumerated()), id: \.element.id) { index, window in
-                    WindowRow(window: window, dot: kind.chartColors[index % kind.chartColors.count])
-                }
+                windowRows(usage)
             }
         }
         .cardStyle()
+    }
+
+    @ViewBuilder
+    private func windowRows(_ usage: ProviderUsage) -> some View {
+        ForEach(Array(usage.windows.enumerated()), id: \.element.id) { index, window in
+            WindowRow(window: window, dot: kind.chartColors[index % kind.chartColors.count])
+        }
     }
 }
 
@@ -318,7 +324,7 @@ struct PopoverView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("AI 사용량").font(.title3.weight(.semibold))
+                Text("모델 사용량").font(.title3.weight(.semibold))
                 Spacer()
                 RefreshButton(store: store)
             }

@@ -39,19 +39,19 @@ final class UsageStore {
 
         async let claudeResult = Self.load(Providers.fetchClaude)
         async let codexResult = Self.load(Providers.fetchCodex)
-        claude = await claudeResult
-        codex = await codexResult
+        claude = Self.keepingLast(await claudeResult, previous: claude)
+        codex = Self.keepingLast(await codexResult, previous: codex)
         lastRefresh = Date()
 
         record()
         for kind in ProviderKind.allCases {
-            if let usage = state(for: kind).usage { await Notifier.shared.check(kind: kind, usage: usage) }
+            if let usage = state(for: kind).fresh { await Notifier.shared.check(kind: kind, usage: usage) }
         }
     }
 
     private func record() {
         let readings = ProviderKind.allCases.flatMap { kind in
-            (state(for: kind).usage?.windows ?? []).map { (series: "\(kind.rawValue)/\($0.label)", percent: $0.percent) }
+            (state(for: kind).fresh?.windows ?? []).map { (series: "\(kind.rawValue)/\($0.label)", percent: $0.percent) }
         }
         if let updated = History.recording(readings, at: Date(), into: history) {
             history = updated
@@ -61,6 +61,11 @@ final class UsageStore {
 
     private static func load(_ fetch: () async throws -> ProviderUsage) async -> LoadState {
         do { return .loaded(try await fetch()) }
-        catch { return .failed(error.localizedDescription) }
+        catch { return .failed(error.localizedDescription, last: nil) }
+    }
+
+    private static func keepingLast(_ new: LoadState, previous: LoadState) -> LoadState {
+        if case .failed(let message, _) = new { return .failed(message, last: previous.usage) }
+        return new
     }
 }
