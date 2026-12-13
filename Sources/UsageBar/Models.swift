@@ -46,4 +46,11 @@ enum ProviderKind: String, CaseIterable {
         case .codex: "Codex"
         }
     }
+
+    var selectionTitle: String {
+        switch self {
+        case .claude: "Anthropic · Claude"
+        case .codex: "OpenAI · Codex"
+        }
+    }
 }

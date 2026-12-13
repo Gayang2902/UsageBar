@@ -11,6 +11,13 @@ struct FetchError: LocalizedError {
 /// token and could log the official CLI out.
 enum Providers {
 
+    static func fetch(_ kind: ProviderKind) async throws -> ProviderUsage {
+        switch kind {
+        case .claude: try await fetchClaude()
+        case .codex: try await fetchCodex()
+        }
+    }
+
     // MARK: Claude
 
     static func fetchClaude() async throws -> ProviderUsage {

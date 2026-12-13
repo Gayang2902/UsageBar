@@ -32,7 +32,12 @@ private extension View {
     func cardStyle() -> some View {
         padding(14)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 14))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .strokeBorder(.white.opacity(0.22), lineWidth: 0.5)
+            }
+            .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
     }
 }
 
@@ -55,6 +60,57 @@ func resetText(_ date: Date, now: Date) -> String {
 }
 
 // MARK: Components
+
+private struct ProviderSelection: View {
+    let store: UsageStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text("추적할 제공사").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                ForEach(ProviderKind.allCases, id: \.self) { kind in
+                    let enabled = store.enabledProviders.contains(kind)
+                    Button {
+                        store.setEnabled(!enabled, for: kind)
+                        Task { await store.refresh() }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: enabled ? "checkmark.circle.fill" : "circle")
+                                .foregroundStyle(enabled ? kind.tint : .secondary)
+                            Text(kind.selectionTitle)
+                                .font(.caption.weight(.medium))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 9)
+                        .background(kind.tint.opacity(enabled ? 0.14 : 0.03), in: Capsule())
+                        .overlay { Capsule().strokeBorder(kind.tint.opacity(enabled ? 0.4 : 0.12), lineWidth: 1) }
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(kind.selectionTitle)
+                    .accessibilityValue(enabled ? "추적 켜짐" : "추적 꺼짐")
+                    .help(enabled ? "\(kind.title) 추적 끄기" : "\(kind.title) 추적 켜기")
+                }
+            }
+        }
+    }
+}
+
+private struct NoProvidersView: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "gauge.with.dots.needle.0percent")
+                .font(.largeTitle).foregroundStyle(.secondary)
+            Text("추적할 제공사를 선택하세요").font(.headline)
+            Text("위에서 제공사를 켜면 사용량과 추이를 확인할 수 있어요.")
+                .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 28)
+        .cardStyle()
+    }
+}
 
 private struct UsageBar: View {
     let percent: Double
@@ -94,7 +150,7 @@ private struct WindowRow: View {
             UsageBar(percent: window.percent)
             if let resetsAt = window.resetsAt {
                 TimelineView(.periodic(from: .now, by: 30)) { context in
-                    Text(resetText(resetsAt, now: context.date)).font(.caption).foregroundStyle(.tertiary)
+                    Text(resetText(resetsAt, now: context.date)).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
@@ -257,14 +313,15 @@ private struct UpdatedLabel: View {
 
     var body: some View {
         if let last = store.lastRefresh {
-            Text("업데이트 \(last.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.tertiary)
+            Text("업데이트 \(last.formatted(date: .omitted, time: .shortened))").font(.caption).foregroundStyle(.secondary)
         }
     }
 }
 
 // MARK: Screens
 
-struct MenuBarLabel: View {
+@MainActor
+struct MenuBarLabel {
     let store: UsageStore
     @AppStorage("menuBarLayout") private var layout: MenuBarLayout = .vertical
 
@@ -280,46 +337,49 @@ struct MenuBarLabel: View {
     }
 
     @ViewBuilder private var labelContent: some View {
-        switch layout {
-        case .horizontal:
-            HStack(spacing: 3) {
-                Image(systemName: "sparkle")
-                Text(text(store.claude))
-                Image(systemName: "chevron.left.forwardslash.chevron.right").padding(.leading, 4)
-                Text(text(store.codex))
+        if store.enabledProviders.isEmpty {
+            Image(systemName: "gauge")
+                .font(.system(size: 13))
+        } else if store.enabledProviders.count == 1, let kind = store.enabledProviders.first {
+            HStack(spacing: 4) {
+                Image(systemName: kind.symbol)
+                Text(text(store.state(for: kind)))
             }
             .font(.system(size: 13, weight: .medium))
-        case .vertical:
-            Grid(alignment: .leading, horizontalSpacing: 4, verticalSpacing: 0) {
-                row("sparkle", store.claude)
-                row("chevron.left.forwardslash.chevron.right", store.codex)
+        } else {
+            switch layout {
+            case .horizontal:
+                HStack(spacing: 3) {
+                    Image(systemName: "sparkle")
+                    Text(text(store.claude))
+                    Image(systemName: "chevron.left.forwardslash.chevron.right").padding(.leading, 4)
+                    Text(text(store.codex))
+                }
+                .font(.system(size: 13, weight: .medium))
+            case .vertical:
+                Grid(alignment: .leading, horizontalSpacing: 4, verticalSpacing: 0) {
+                    row("sparkle", store.claude)
+                    row("chevron.left.forwardslash.chevron.right", store.codex)
+                }
+                .font(.system(size: 9.5, weight: .semibold))
             }
-            .font(.system(size: 9.5, weight: .semibold))
         }
     }
 
-    /// MenuBarExtra only draws the first Image/Text of its label, so both readings are baked into one template image.
-    private func image() -> NSImage? {
+    /// Render both readings into a single template image for the native status item.
+    func image() -> NSImage? {
         let renderer = ImageRenderer(content: labelContent.monospacedDigit().foregroundStyle(.black))
         renderer.scale = 2
         let image = renderer.nsImage
         image?.isTemplate = true
         return image
     }
-
-    var body: some View {
-        if let image = image() {
-            Image(nsImage: image)
-        } else {
-            Image(systemName: "gauge")
-        }
-    }
 }
 
 struct PopoverView: View {
     let store: UsageStore
+    var openDashboard: () -> Void = {}
     @AppStorage("chartRange") private var range: HistoryRange = .day
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 12) {
@@ -328,7 +388,9 @@ struct PopoverView: View {
                 Spacer()
                 RefreshButton(store: store)
             }
-            ForEach(ProviderKind.allCases, id: \.self) { kind in
+            ProviderSelection(store: store)
+            if store.enabledProviders.isEmpty { NoProvidersView() }
+            ForEach(store.enabledProviders, id: \.self) { kind in
                 let state = store.state(for: kind)
                 ProviderCard(kind: kind, state: state)
                 TrendCard(kind: kind, history: store.history, labels: state.usage?.windows.map(\.label) ?? [], range: range, compact: true)
@@ -338,8 +400,7 @@ struct PopoverView: View {
                 Spacer()
                 SettingsMenu()
                 Button("대시보드") {
-                    openWindow(id: "dashboard")
-                    NSApp.activate(ignoringOtherApps: true)
+                    openDashboard()
                 }
                 Button("종료") { NSApp.terminate(nil) }
             }
@@ -347,7 +408,7 @@ struct PopoverView: View {
             .font(.caption)
         }
         .padding(14)
-        .frame(width: 340)
+        .frame(width: 360)
         .task { await store.refresh(minAge: 30) }
     }
 }
@@ -361,6 +422,7 @@ struct DashboardView: View {
             content
         }
         .frame(minWidth: 660, minHeight: 420)
+        .background { GlassBackground() }
     }
 
     private var content: some View {
@@ -375,8 +437,10 @@ struct DashboardView: View {
                 .labelsHidden()
                 .frame(width: 150)
             }
+            ProviderSelection(store: store)
+            if store.enabledProviders.isEmpty { NoProvidersView() }
             HStack(alignment: .top, spacing: 14) {
-                ForEach(ProviderKind.allCases, id: \.self) { kind in
+                ForEach(store.enabledProviders, id: \.self) { kind in
                     let state = store.state(for: kind)
                     VStack(spacing: 14) {
                         ProviderCard(kind: kind, state: state)

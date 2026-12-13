@@ -10,6 +10,8 @@ Claude와 Codex 사용량을 **메뉴바에서 한 번에** 보는 macOS 앱입�
 - **메뉴바 표시** — Claude·Codex의 사용량(각각 가장 빡빡한 윈도우 기준)을 세로 2줄 또는 가로 한 줄로 표시
 - **팝오버** — 클릭하면 윈도우별(5시간 세션 / 주간 / 모델별 주간) 사용량, 초기화까지 남은 시간, 미니 추이 차트
 - **대시보드 창** — 두 서비스를 나란히 보여 주는 큰 창, 24시간 / 7일 사용량 추이 그래프
+- **제공사 선택** — 팝오버와 대시보드 상단에서 Anthropic(Claude)·OpenAI(Codex)를 각각 켜거나 끄기. 선택은 앱을 다시 실행해도 유지되며, 선택한 제공사만 표시·조회·기록·알림 처리
+- **글래스 디자인** — 둥근 패널과 카드, macOS 네이티브 반투명 배경과 은은한 테두리
 - **임계치 알림** — 사용량이 설정한 값(기본 85%)을 넘으면 한 번만 알림. 리셋되어 내려가면 다시 켜짐
 - **로그인 시 자동 실행**
 - 라이트 / 다크 모드 지원, Dock 아이콘 없음(메뉴바 전용)
@@ -20,7 +22,7 @@ Claude와 Codex 사용량을 **메뉴바에서 한 번에** 보는 macOS 앱입�
 
 - macOS 14 이상
 - Swift 툴체인 — Xcode **없이** Command Line Tools만 있으면 됩니다 (`xcode-select --install`)
-- [Claude Code](https://claude.com/claude-code)와 [Codex CLI](https://github.com/openai/codex)에 로그인되어 있을 것 (둘 중 하나만 쓰면 다른 쪽 카드에는 안내 메시지가 표시됩니다)
+- 추적할 서비스의 [Claude Code](https://claude.com/claude-code) 또는 [Codex CLI](https://github.com/openai/codex)에 로그인되어 있을 것. 사용하지 않는 제공사는 상단에서 끌 수 있습니다.
 
 ## 설치 (그냥 쓰기)
 
@@ -61,8 +63,8 @@ Xcode 프로젝트는 없고 SwiftPM만 사용합니다.
 
 ### 개발 메모
 
-- Command Line Tools에는 SwiftUI의 `@State` 매크로 플러그인이 없어서 `@State`를 쓸 수 없습니다. 앱 루트는 `let`으로 store를 들고 있습니다.
-- `MenuBarExtra`는 라벨에서 첫 Image/Text만 그리므로, 메뉴바 라벨은 `ImageRenderer`로 한 장의 template 이미지로 렌더링합니다.
+- Command Line Tools에는 SwiftUI의 `@State` 매크로 플러그인이 없어서 `@State`를 쓸 수 없습니다. AppKit 앱 delegate가 store와 메뉴바 controller를 유지합니다.
+- 메뉴바 라벨은 `ImageRenderer`로 한 장의 template 이미지로 렌더링합니다. `NSStatusItem`과 `NSPopover`를 사용하며, 팝오버의 배경·모서리는 macOS가 관리합니다. 내용 크기는 `NSHostingController.preferredContentSize`에 맞추고 크기 전환 애니메이션은 끕니다.
 - `ImageRenderer`는 버튼·`ScrollView` 같은 AppKit 기반 컨트롤을 그리지 못해서, UI 스냅샷 검증 시 해당 부분은 빈 화면이나 🚫 아이콘으로 나옵니다.
 
 ## 동작 방식
@@ -73,6 +75,7 @@ Xcode 프로젝트는 없고 SwiftPM만 사용합니다.
 | 조회 | `api.anthropic.com/api/oauth/usage` | `chatgpt.com/backend-api/wham/usage` |
 
 - 2분마다 조회하고, 팝오버를 열 때 데이터가 30초 이상 지났으면 갱신합니다.
+- 제공사 선택을 바꾸면 즉시 갱신합니다. 모두 끄면 조회를 멈추며, 기존 사용량 기록은 유지됩니다. 이미 진행 중인 요청은 끝날 수 있지만 선택 변경 전의 응답은 반영하지 않습니다.
 - Codex의 윈도우 이름(5시간/주간)은 `primary/secondary`가 아니라 응답의 윈도우 길이(초)로 판단합니다.
 - 사용량 기록은 `~/Library/Application Support/UsageBar/history.json`에 저장됩니다(값이 바뀌거나 10분마다 기록, 14일 보관). 앱이 켜져 있는 동안에만 쌓입니다.
 
@@ -86,7 +89,9 @@ Xcode 프로젝트는 없고 SwiftPM만 사용합니다.
 
 ```
 Sources/UsageBar/
-  UsageBarApp.swift   앱 진입점 (MenuBarExtra + 대시보드 Window)
+  UsageBarApp.swift   AppKit 앱 진입점
+  StatusItemController.swift  메뉴바 항목, 네이티브 팝오버, 대시보드 창
+  GlassBackground.swift      대시보드 반투명 배경
   Providers.swift     Claude / Codex 사용량 조회
   UsageStore.swift    상태, 주기 갱신, 기록·알림 연동
   History.swift       사용량 기록 저장/조회

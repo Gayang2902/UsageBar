@@ -1,21 +1,28 @@
-import SwiftUI
+import AppKit
 
 @main
-struct UsageBarApp: App {
-    private let store = UsageStore()
-
-    var body: some Scene {
-        MenuBarExtra {
-            PopoverView(store: store)
-        } label: {
-            MenuBarLabel(store: store)
+struct UsageBarApp {
+    @MainActor
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        withExtendedLifetime(delegate) {
+            app.run()
         }
-        .menuBarExtraStyle(.window)
+    }
+}
 
-        Window("모델 사용량", id: "dashboard") {
-            DashboardView(store: store)
-        }
-        .defaultSize(width: 760, height: 660)
-        .windowResizability(.contentMinSize)
+@MainActor
+private final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var controller: StatusItemController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        controller = StatusItemController(store: UsageStore())
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        controller?.invalidate()
     }
 }
